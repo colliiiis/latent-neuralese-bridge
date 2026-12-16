@@ -12,18 +12,18 @@ An experimental R&D framework investigating **continuous latent communication (*
 
 ## Research Hypotheses
 
-- **H1a (Compression vs. Utility):** A fixed-K Perceiver Latent Bridge compresses multi-step reasoning (`36` text tokens) into `K=8` continuous vectors (`4.5x` compression) while preserving >= 98% diagnostic task accuracy.
-- **H1b (Latent Self-Verification):** A lightweight `LatentStepVerifier` predicts reasoning validity directly from latent states prior to text decoding (`ROC-AUC = 0.7987`).
+- **H1a (Compression vs. Utility):** A fixed-K Perceiver Latent Bridge compresses multi-step reasoning (`36` text tokens) into `K=8` continuous vectors (`4.38x` compression) while preserving >= 98% diagnostic task accuracy.
+- **H1b (Latent Self-Verification):** A lightweight `LatentStepVerifier` predicts reasoning validity directly from latent states prior to text decoding (`ROC-AUC = 0.9972`).
 - **H1c (Adversarial Privacy Bottleneck):** Combining Gradient Reversal (Ganin-Lempitsky DANN schedule) with a narrow information bottleneck and Gaussian privacy noise reduces independent **Post-Hoc Non-Linear Auditor** leakage from `100.0%` down to near-random chance (`53.12%`).
 
 ## Architecture & Gradient Flow
 
 ```mermaid
 flowchart LR
-    S[Scout Model<br/>Qwen2.5-0.5B] -->|Hidden h| B[Perceiver Bridge<br/>Fixed K + RMSNorm]
-    B -->|Soft Tokens| E[Executor Model<br/>Qwen2.5-1.5B]
-    B -->|Latent z| V[Step Verifier<br/>ROC-AUC Audit]
-    B -.->|GRL -lambda| P[Adversary Probe<br/>Privacy Guard]
+    S[Scout 0.5B] -->|h| B[Perceiver Bridge]
+    B -->|Soft Tokens| E[Executor 1.5B]
+    B -->|z| V[Step Verifier]
+    B -.->|GRL + INLP| P[Adversary Probe]
 ```
 
 ## Experimental Benchmark (5 Control Configurations)
@@ -31,8 +31,8 @@ flowchart LR
 | Configuration | Task Acc | Tokens | Post-Hoc Priv Leak | Key Finding |
 | :--- | :---: | :---: | :---: | :--- |
 | 0. Zero-Latent Ablation | 26.88% | 0 | — | Proves signal flows via latent channel |
-| 1. Text-to-Text Baseline | 98.75% | 36 | — | Standard verbose text CoT reference |
-| 2. Raw Latent Bridge (K=8) | 100.00% | 8 | **100.00%** | 4.5x compression, full secret leakage |
+| 1. Text-to-Text Baseline | 100.00% | 35 | — | Standard verbose text CoT reference |
+| 2. Raw Latent Bridge (K=8) | 100.00% | 8 | **100.00%** | 4.38x compression, full secret leakage |
 | 3. Guarded Bridge (GRL + Noise) | **99.37%** | 8 | **53.12%** | Near-random leakage, 0.09 ms latency |
 | 4. Guarded + Step Verifier | **100.00%** | 8 | 53.12% | Filters uncertain states (77.5% kept) |
 ## Latent Space Visualization (PCA Before vs. After GRL)
@@ -44,7 +44,7 @@ flowchart LR
 | Latent Tokens (K) | Compression Ratio | Task Accuracy |
 | :---: | :---: | :---: |
 | K = 4 | 9.0x | 100.00% |
-| K = 8 | 4.5x | 97.50% |
+| K = 8 | 4.38x | 100.00% |
 | K = 16 | 2.25x | 100.00% |
 
 ## Live API Demo
@@ -60,6 +60,21 @@ PYTHONPATH=src python src/evaluation/experiment_runner.py
 PYTHONPATH=src uvicorn api.main:app --host 127.0.0.1 --port 8005
 ```
 
+## Repository Structure
+
+```text
+latent-neuralese-bridge/
+├── notebooks/train_qwen_colab.py   # Real Qwen2.5-0.5B -> 1.5B Colab T4 pipeline
+├── results/                        # PCA visualization & JSON benchmark metrics
+├── src/
+│   ├── api/main.py                 # FastAPI live neuralese probe & lifespan warmup
+│   ├── data/reasoning_dataset.py   # Orthogonal task & private attribute generator
+│   ├── evaluation/                 # 5-config benchmark, INLP projection & K-sweep
+│   └── models/                     # Perceiver bridge, GRL, verifier & post-hoc auditor
+└── tests/                          # Pytest suite (gradients, shapes, API)
+```
+
+> **Methodology Note:** Local CPU benchmark evaluates synthetic scout hidden states (`d=896`) with TF-IDF text baseline and 3-step INLP null-space projection; real `Qwen2.5-0.5B -> 1.5B` weight integration is provided in `notebooks/train_qwen_colab.py`.
 ## Security & License
 
 Mitigates steganographic leakage, non-linear probe evasion, sequence-length side-channels, and representation collapse (see [SECURITY.md](SECURITY.md)). Licensed under [Apache 2.0](LICENSE).

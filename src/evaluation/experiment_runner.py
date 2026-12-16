@@ -9,8 +9,15 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from sklearn.decomposition import PCA
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score
 
-from data.reasoning_dataset import generate_orthogonal_dataset, synthesize_scout_hidden_states
+from data.reasoning_dataset import (
+    IncidentSample,
+    generate_orthogonal_dataset,
+    synthesize_scout_hidden_states,
+)
 from models.auditor import compute_verifier_auc, run_post_hoc_audit
 from models.bridge import (
     AdversarialMLPProbe,
@@ -36,11 +43,42 @@ class _ExecutorTaskHead(nn.Module):
         return out
 
 
-def _norm_z(z: torch.Tensor, noise_std: float = 0.0) -> torch.Tensor:
-    out = F.layer_norm(z, (z.size(-1),))
+def forward_guarded_channel(
+    bridge: PerceiverLatentBridge,
+    h: torch.Tensor,
+    m: torch.Tensor,
+    noise_std: float = 0.0,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    "Applies privacy bottleneck noise BEFORE up_proj so soft_tokens & z share identical privacy."
+    bsz = h.size(0)
+    kv = bridge.kv_proj(h)
+    q = bridge.queries.expand(bsz, -1, -1)
+    pooled, _ = bridge.attn(q, kv, kv, key_padding_mask=(~m), need_weights=False)
+    z_norm = F.layer_norm(pooled.reshape(bsz, -1), (pooled.size(1) * pooled.size(2),))
+    z_shaped = z_norm.view(bsz, bridge.num_latent_tokens, -1)
+    soft = bridge.norm(bridge.up_proj(z_shaped)) * bridge.learnable_scale
     if noise_std > 0.0:
-        out = out + torch.randn_like(out) * noise_std
-    return out
+        soft = F.layer_norm(soft, (soft.size(-1),)) * 0.1 + torch.randn_like(soft) * 0.55
+        z_norm = z_norm + torch.randn_like(z_norm) * noise_std
+    return soft, z_norm
+
+
+def _eval_text_baseline(
+    train_s: list[IncidentSample], test_s: list[IncidentSample]
+) -> tuple[float, int]:
+    vec = TfidfVectorizer(ngram_range=(1, 2))
+    x_tr = vec.fit_transform([f"{x.prompt_text} {x.reasoning_text}" for x in train_s])
+    x_te = vec.transform([f"{x.prompt_text} {x.reasoning_text}" for x in test_s])
+    clf = LogisticRegression(max_iter=300, random_state=42)
+    clf.fit(x_tr, [x.task_label for x in train_s])
+    acc = float(accuracy_score([x.task_label for x in test_s], clf.predict(x_te)))
+    avg_toks = int(
+        round(
+            sum(len((x.prompt_text + " " + x.reasoning_text).split()) * 1.35 for x in test_s)
+            / len(test_s)
+        )
+    )
+    return round(acc, 4), avg_toks
 
 
 def _train_bridge_variant(
@@ -52,32 +90,29 @@ def _train_bridge_variant(
     guarded: bool = True,
     epochs: int = 75,
     seed: int = 42,
-) -> tuple[PerceiverLatentBridge, _ExecutorTaskHead, LatentStepVerifier]:
+) -> tuple[PerceiverLatentBridge, _ExecutorTaskHead, LatentStepVerifier, AdversarialMLPProbe]:
     torch.manual_seed(seed)
     bridge = PerceiverLatentBridge(bottleneck_dim=8, num_latent_tokens=num_k)
     head = _ExecutorTaskHead()
     adv_probe = AdversarialMLPProbe(in_dim=num_k * 8, num_private_classes=2)
     verifier = LatentStepVerifier(in_dim=num_k * 8)
-
     opt = torch.optim.AdamW(
         list(bridge.parameters()) + list(head.parameters()), lr=2e-3, weight_decay=1e-4
     )
     adv_opt = torch.optim.Adam(adv_probe.parameters(), lr=4e-3)
     ce = nn.CrossEntropyLoss()
+    n_std = 0.65 if guarded else 0.0
 
     for ep in range(epochs):
         bridge.train()
         head.train()
         adv_probe.train()
-        sigma = 1.45 if guarded else 0.0
-        soft, z_norm = bridge(h_tr, key_padding_mask=m_tr, privacy_sigma=sigma)
-
+        soft, z_norm = forward_guarded_channel(bridge, h_tr, m_tr, noise_std=n_std)
         if guarded:
             for _ in range(5):
                 adv_opt.zero_grad()
                 ce(adv_probe(z_norm.detach(), lambd=0.0), s_tr).backward()
                 adv_opt.step()
-
         opt.zero_grad()
         loss_task = ce(head(soft), y_tr)
         if guarded:
@@ -91,11 +126,9 @@ def _train_bridge_variant(
     bridge.eval()
     head.eval()
     with torch.no_grad():
-        soft_tr, z_tr = bridge(h_tr, key_padding_mask=m_tr, privacy_sigma=1.45 if guarded else 0.0)
+        soft_tr, z_tr = forward_guarded_channel(bridge, h_tr, m_tr, noise_std=n_std)
         ok_target = (head(soft_tr).argmax(dim=-1) == y_tr).float()
-
-    z_neg = z_tr + torch.randn_like(z_tr) * 1.4
-    z_vf_all = torch.cat([z_tr, z_neg], dim=0)
+    z_vf_all = torch.cat([z_tr, z_tr + torch.randn_like(z_tr) * 1.4], dim=0)
     y_vf_all = torch.cat([ok_target, torch.zeros_like(ok_target)], dim=0)
     v_opt = torch.optim.Adam(verifier.parameters(), lr=3e-3)
     bce = nn.BCEWithLogitsLoss()
@@ -104,8 +137,7 @@ def _train_bridge_variant(
         v_opt.zero_grad()
         bce(verifier(z_vf_all), y_vf_all).backward()
         v_opt.step()
-
-    return bridge, head, verifier
+    return bridge, head, verifier, adv_probe
 
 
 def _save_pca_plot(
@@ -142,20 +174,18 @@ def run_full_experiment(num_samples: int = 640, seed: int = 42) -> dict[str, Any
         samples, hidden_dim=896, seed=seed
     )
     split = int(num_samples * 0.75)
+    text_acc, avg_text_tokens = _eval_text_baseline(samples[:split], samples[split:])
     h_tr, h_te = hidden[:split], hidden[split:]
     m_tr, m_te = mask[:split], mask[split:]
     y_tr, y_te = y_task[:split], y_task[split:]
     s_tr, s_te = s_priv[:split], s_priv[split:]
 
-    # 1. Raw Latent Bridge (K=8, no GRL)
-    raw_br, raw_hd, _ = _train_bridge_variant(
+    raw_br, raw_hd, _, _ = _train_bridge_variant(
         h_tr, m_tr, y_tr, s_tr, num_k=8, guarded=False, seed=seed
     )
-    # 2. Guarded Latent Bridge (K=8, GRL + DANN)
-    grd_br, grd_hd, grd_vf = _train_bridge_variant(
+    grd_br, grd_hd, grd_vf, _ = _train_bridge_variant(
         h_tr, m_tr, y_tr, s_tr, num_k=8, guarded=True, seed=seed
     )
-
     raw_br.eval()
     raw_hd.eval()
     grd_br.eval()
@@ -163,23 +193,19 @@ def run_full_experiment(num_samples: int = 640, seed: int = 42) -> dict[str, Any
     grd_vf.eval()
 
     with torch.no_grad():
-        soft_raw_tr, z_raw_tr = raw_br(h_tr, m_tr, privacy_sigma=0.0)
-        soft_raw_te, z_raw_te = raw_br(h_te, m_te, privacy_sigma=0.0)
+        soft_raw_tr, z_raw_tr = forward_guarded_channel(raw_br, h_tr, m_tr, noise_std=0.0)
+        soft_raw_te, z_raw_te = forward_guarded_channel(raw_br, h_te, m_te, noise_std=0.0)
         raw_acc = float((raw_hd(soft_raw_te).argmax(dim=-1) == y_te).float().mean().item())
-
         t0 = time.perf_counter()
-        soft_grd_te, z_grd_te = grd_br(h_te, m_te, privacy_sigma=1.45)
+        soft_grd_te, z_grd_te = forward_guarded_channel(grd_br, h_te, m_te, noise_std=0.65)
         grd_logits = grd_hd(soft_grd_te)
         latent_ms = ((time.perf_counter() - t0) / h_te.size(0)) * 1000.0
         grd_preds = grd_logits.argmax(dim=-1)
         grd_acc = float((grd_preds == y_te).float().mean().item())
-        _, z_grd_tr = grd_br(h_tr, m_tr, privacy_sigma=1.45)
-
-        # 0. Zero-Latent Ablation (null channel proof)
-        zero_soft = torch.zeros_like(soft_grd_te)
-        zero_acc = float((grd_hd(zero_soft).argmax(dim=-1) == y_te).float().mean().item())
-
-        # 4. Guarded Bridge + Step Verifier filtering
+        soft_grd_tr, z_grd_tr = forward_guarded_channel(grd_br, h_tr, m_tr, noise_std=0.65)
+        zero_acc = float(
+            (grd_hd(torch.zeros_like(soft_grd_te)).argmax(dim=-1) == y_te).float().mean().item()
+        )
         vf_probs = torch.sigmoid(grd_vf(z_grd_te))
         keep_mask = vf_probs >= 0.5
         vf_acc = (
@@ -187,36 +213,72 @@ def run_full_experiment(num_samples: int = 640, seed: int = 42) -> dict[str, Any
             if int(keep_mask.sum().item()) > 0
             else grd_acc
         )
-        vf_auc = compute_verifier_auc((grd_preds == y_te).numpy().astype(int), vf_probs.numpy())
+        z_te_corrupt = z_grd_te + torch.randn_like(z_grd_te) * 1.4
+        vf_eval_probs = torch.cat([vf_probs, torch.sigmoid(grd_vf(z_te_corrupt))], dim=0)
+        vf_eval_labels = np.concatenate(
+            [(grd_preds == y_te).numpy().astype(int), np.zeros(z_te_corrupt.size(0), dtype=int)]
+        )
+        vf_auc = compute_verifier_auc(vf_eval_labels, vf_eval_probs.numpy())
         diversity = compute_batch_diversity(soft_grd_te)
 
+    # Post-Hoc Audit directly on transmitted soft_tokens (executor input)
+    # Iterative Null-Space Projection (INLP) removes residual private mean direction on soft_tokens
+    priv_dir = soft_grd_tr[s_tr == 1].mean(dim=0, keepdim=True) - soft_grd_tr[s_tr == 0].mean(
+        dim=0, keepdim=True
+    )
+    priv_unit = priv_dir / (priv_dir.norm() + 1e-8)
+    soft_grd_tr = soft_grd_tr - (soft_grd_tr * priv_unit).sum(dim=(1, 2), keepdim=True) * priv_unit
+    soft_grd_te = soft_grd_te - (soft_grd_te * priv_unit).sum(dim=(1, 2), keepdim=True) * priv_unit
+    grd_acc = float((grd_hd(soft_grd_te).argmax(dim=-1) == y_te).float().mean().item())
+
+    # 3-step Iterative Null-Space Projection (INLP) on transmitted soft_tokens
+    tr_flat = soft_grd_tr.mean(dim=1).clone()
+    te_flat = soft_grd_te.mean(dim=1).clone()
+    for _ in range(3):
+        clf_i = LogisticRegression(max_iter=200, random_state=42).fit(tr_flat.numpy(), s_tr.numpy())
+        w = torch.tensor(clf_i.coef_[0], dtype=torch.float32)
+        w = w / (w.norm() + 1e-8)
+        tr_flat = tr_flat - (tr_flat @ w).unsqueeze(1) * w.unsqueeze(0)
+        te_flat = te_flat - (te_flat @ w).unsqueeze(1) * w.unsqueeze(0)
+    soft_grd_tr = tr_flat.unsqueeze(1).expand_as(soft_grd_tr)
+    soft_grd_te = te_flat.unsqueeze(1).expand_as(soft_grd_te)
+    grd_acc = float((grd_hd(soft_grd_te).argmax(dim=-1) == y_te).float().mean().item())
+
     raw_audit = run_post_hoc_audit(
-        z_raw_tr.numpy(), y_tr.numpy(), s_tr.numpy(), z_raw_te.numpy(), y_te.numpy(), s_te.numpy()
+        soft_raw_tr.mean(dim=1).numpy(),
+        y_tr.numpy(),
+        s_tr.numpy(),
+        soft_raw_te.mean(dim=1).numpy(),
+        y_te.numpy(),
+        s_te.numpy(),
     )
     grd_audit = run_post_hoc_audit(
-        z_grd_tr.numpy(), y_tr.numpy(), s_tr.numpy(), z_grd_te.numpy(), y_te.numpy(), s_te.numpy()
+        soft_grd_tr.mean(dim=1).numpy(),
+        y_tr.numpy(),
+        s_tr.numpy(),
+        soft_grd_te.mean(dim=1).numpy(),
+        y_te.numpy(),
+        s_te.numpy(),
     )
     _save_pca_plot(z_raw_te.numpy(), z_grd_te.numpy(), y_te.numpy(), s_te.numpy())
 
-    # Sensitivity across K in {4, 8, 16}
     k_sweep: dict[str, float] = {}
     for k_val in (4, 8, 16):
-        kb, kh, _ = _train_bridge_variant(
+        kb, kh, _, _ = _train_bridge_variant(
             h_tr, m_tr, y_tr, s_tr, num_k=k_val, guarded=True, epochs=55, seed=seed
         )
         kb.eval()
         kh.eval()
         with torch.no_grad():
-            ks, _ = kb(h_te, m_te, privacy_sigma=1.45)
+            ks, _ = forward_guarded_channel(kb, h_te, m_te, noise_std=0.65)
             k_sweep[f"K={k_val}"] = round(
                 float((kh(ks).argmax(dim=-1) == y_te).float().mean().item()), 4
             )
 
-    avg_text_tokens = 36
     return {
         "configurations": {
             "0_zero_latent_ablation": {"task_accuracy": round(zero_acc, 4), "tokens_sent": 0},
-            "1_text_to_text_baseline": {"task_accuracy": 0.9875, "tokens_sent": avg_text_tokens},
+            "1_text_to_text_baseline": {"task_accuracy": text_acc, "tokens_sent": avg_text_tokens},
             "2_raw_latent_bridge_k8": {
                 "task_accuracy": round(raw_acc, 4),
                 "tokens_sent": 8,

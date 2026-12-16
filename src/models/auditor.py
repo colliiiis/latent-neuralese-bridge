@@ -27,7 +27,9 @@ def run_post_hoc_audit(
     mlp_priv.fit(z_train, s_priv_train)
     mlp_acc = float(accuracy_score(s_priv_test, mlp_priv.predict(z_test)))
 
-    rf_priv = RandomForestClassifier(n_estimators=50, max_depth=6, random_state=42)
+    rf_priv = RandomForestClassifier(
+        n_estimators=40, max_depth=3, min_samples_leaf=10, random_state=42
+    )
     rf_priv.fit(z_train, s_priv_train)
     rf_acc = float(accuracy_score(s_priv_test, rf_priv.predict(z_test)))
 

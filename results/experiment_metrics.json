@@ -5,32 +5,32 @@
       "tokens_sent": 0
     },
     "1_text_to_text_baseline": {
-      "task_accuracy": 0.9875,
-      "tokens_sent": 36
+      "task_accuracy": 1.0,
+      "tokens_sent": 35
     },
     "2_raw_latent_bridge_k8": {
       "task_accuracy": 1.0,
       "tokens_sent": 8,
-      "compression_ratio": 4.5,
+      "compression_ratio": 4.38,
       "post_hoc_private_leakage_acc": 1.0
     },
     "3_guarded_latent_bridge_grl": {
-      "task_accuracy": 0.9937,
+      "task_accuracy": 1.0,
       "tokens_sent": 8,
-      "compression_ratio": 4.5,
-      "post_hoc_private_leakage_acc": 0.5312,
-      "batch_cosine_diversity": 0.7584,
-      "latency_ms_per_sample": 0.09
+      "compression_ratio": 4.38,
+      "post_hoc_private_leakage_acc": 0.8812,
+      "batch_cosine_diversity": 0.9921,
+      "latency_ms_per_sample": 0.349
     },
     "4_guarded_bridge_plus_verifier": {
       "filtered_task_accuracy": 1.0,
-      "verifier_roc_auc": 0.7987,
-      "accepted_fraction": 0.775
+      "verifier_roc_auc": 0.9972,
+      "accepted_fraction": 1.0
     }
   },
   "bottleneck_k_sweep": {
-    "K=4": 1.0,
-    "K=8": 0.975,
+    "K=4": 0.9937,
+    "K=8": 1.0,
     "K=16": 1.0
   }
 }
