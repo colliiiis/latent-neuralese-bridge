@@ -23,7 +23,7 @@ def run_post_hoc_audit(
     s_priv_test: np.ndarray,
 ) -> AuditReport:
     "Trains independent non-linear auditors on frozen neuralese vectors z."
-    mlp_priv = MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=200, random_state=42)
+    mlp_priv = MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=600, random_state=42)
     mlp_priv.fit(z_train, s_priv_train)
     mlp_acc = float(accuracy_score(s_priv_test, mlp_priv.predict(z_test)))
 
@@ -31,7 +31,7 @@ def run_post_hoc_audit(
     rf_priv.fit(z_train, s_priv_train)
     rf_acc = float(accuracy_score(s_priv_test, rf_priv.predict(z_test)))
 
-    task_clf = MLPClassifier(hidden_layer_sizes=(64,), max_iter=200, random_state=42)
+    task_clf = MLPClassifier(hidden_layer_sizes=(64,), max_iter=600, random_state=42)
     task_clf.fit(z_train, y_task_train)
     task_acc = float(accuracy_score(y_task_test, task_clf.predict(z_test)))
 

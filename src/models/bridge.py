@@ -65,7 +65,10 @@ class PerceiverLatentBridge(nn.Module):
         self.learnable_scale = nn.Parameter(torch.tensor(0.1))
 
     def forward(
-        self, scout_hidden: torch.Tensor, key_padding_mask: torch.Tensor | None = None
+        self,
+        scout_hidden: torch.Tensor,
+        key_padding_mask: torch.Tensor | None = None,
+        privacy_sigma: float = 0.0,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         "Returns (soft_tokens [B, K, d_2], bottleneck_z [B, K * bottleneck_dim])."
         bsz = scout_hidden.size(0)
@@ -73,8 +76,14 @@ class PerceiverLatentBridge(nn.Module):
         q = self.queries.expand(bsz, -1, -1)
         pad_mask = (~key_padding_mask) if key_padding_mask is not None else None
         pooled, _ = self.attn(q, kv, kv, key_padding_mask=pad_mask, need_weights=False)
-        soft = self.norm(self.up_proj(pooled)) * self.learnable_scale
-        return soft, pooled.reshape(bsz, -1)
+        z_flat = F.layer_norm(
+            pooled.reshape(bsz, -1), (bsz * 0 + self.num_latent_tokens * pooled.size(-1),)
+        )
+        if privacy_sigma > 0.0:
+            z_flat = z_flat + torch.randn_like(z_flat) * privacy_sigma
+        clean_pooled = z_flat.reshape(bsz, self.num_latent_tokens, -1)
+        soft = self.norm(self.up_proj(clean_pooled)) * self.learnable_scale
+        return soft, z_flat
 
 
 class AdversarialMLPProbe(nn.Module):
