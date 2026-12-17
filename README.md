@@ -12,9 +12,9 @@ An experimental R&D framework investigating **continuous latent communication (*
 
 ## Research Hypotheses
 
-- **H1a (Compression vs. Utility):** A fixed-K Perceiver Latent Bridge compresses multi-step reasoning (`36` text tokens) into `K=8` continuous vectors (`4.38x` compression) while preserving >= 98% diagnostic task accuracy.
-- **H1b (Latent Self-Verification):** A lightweight `LatentStepVerifier` predicts reasoning validity directly from latent states prior to text decoding (`ROC-AUC = 0.9972`).
-- **H1c (Adversarial Privacy Bottleneck):** Combining Gradient Reversal (Ganin-Lempitsky DANN schedule) with a narrow information bottleneck and Gaussian privacy noise reduces independent **Post-Hoc Non-Linear Auditor** leakage from `100.0%` down to near-random chance (`88.12%`).
+- **H1a (Compression vs. Utility):** Fixed-K Perceiver Bridge compresses text CoT (`36.33` tokens) into `K=8` vectors (`4.54x` compression) at `98.96% ± 1.47%` task accuracy.
+- **H1b (Latent Self-Verification):** `LatentStepVerifier` predicts reasoning validity from latent states (`ROC-AUC = 96.39% ± 1.69%`).
+- **H1c (Adversarial Privacy Bottleneck):** GRL + 3-step INLP + DP noise lowers post-hoc leakage from `100.00%` to `71.35% ± 8.49%` (showing linear null-space projection removes linear cues while high-dimensional non-linear manifolds remain partially detectable).
 
 ## Architecture & Gradient Flow
 
@@ -26,15 +26,16 @@ flowchart TD
     B -.->|GRL + INLP| P[Adversary Probe]
 ```
 
-## Experimental Benchmark (5 Control Configurations)
+## Experimental Benchmark (3 Seeds: mean ± std)
 
-| Configuration | Task Acc | Tokens | Post-Hoc Priv Leak | Key Finding |
+| Configuration | Task Acc | Tokens | Post-Hoc Leak | Key Finding |
 | :--- | :---: | :---: | :---: | :--- |
-| 0. Zero-Latent Ablation | 26.88% | 0 | — | Proves signal flows via latent channel |
-| 1. Text-to-Text Baseline | 100.00% | 35 | — | Standard verbose text CoT reference |
-| 2. Raw Latent Bridge (K=8) | 100.00% | 8 | **100.00%** | 4.38x compression, full secret leakage |
-| 3. Guarded Bridge (GRL + Noise) | **100.00%** | 8 | **88.12%** | Near-random leakage, 0.09 ms latency |
-| 4. Guarded + Step Verifier | **100.00%** | 8 | 88.12% | Filters uncertain states (77.5% kept) |
+| 0. Zero-Latent Ablation | 27.60% ± 6.29% | 0 | — | Proves signal flows via latent channel |
+| 1. Text-to-Text Baseline | 100.00% ± 0.00% | 36.33 ± 0.47 | — | Standard verbose text CoT reference |
+| 2. Raw Latent Bridge (K=8) | 100.00% ± 0.00% | 8.00 | **100.00% ± 0.00%** | 4.54x compression, full secret leakage |
+| 3. Guarded Bridge (GRL + INLP) | **98.96% ± 1.47%** | 8.00 | **71.35% ± 8.49%** | Partial non-linear suppression, 0.39 ms |
+| 4. Guarded + Step Verifier | **100.00% ± 0.00%** | 8.00 | 71.35% ± 8.49% | Filters uncertain states (99.48% kept) |
+
 ## Latent Space Visualization (PCA Before vs. After GRL)
 
 ![Neuralese PCA](results/neuralese_pca_comparison.png)
@@ -46,6 +47,13 @@ flowchart TD
 | K = 4 | 9.0x | 100.00% |
 | K = 8 | 4.38x | 100.00% |
 | K = 16 | 2.25x | 100.00% |
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| POST | `/neuralese/transmit` | Runs guarded latent transmission & post-hoc probe |
+| GET | `/health` | Service liveness & protocol check |
 
 ## Live API Demo
 

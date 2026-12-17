@@ -1,36 +1,41 @@
 {
+  "seeds": [
+    42,
+    123,
+    777
+  ],
   "configurations": {
     "0_zero_latent_ablation": {
-      "task_accuracy": 0.2688,
-      "tokens_sent": 0
+      "task_accuracy": "27.60% \u00b1 6.29%",
+      "tokens_sent": "0.00 \u00b1 0.00"
     },
     "1_text_to_text_baseline": {
-      "task_accuracy": 1.0,
-      "tokens_sent": 35
+      "task_accuracy": "100.00% \u00b1 0.00%",
+      "tokens_sent": "36.33 \u00b1 0.47"
     },
     "2_raw_latent_bridge_k8": {
-      "task_accuracy": 1.0,
-      "tokens_sent": 8,
-      "compression_ratio": 4.38,
-      "post_hoc_private_leakage_acc": 1.0
+      "task_accuracy": "100.00% \u00b1 0.00%",
+      "tokens_sent": "8.00 \u00b1 0.00",
+      "compression_ratio": "4.54 \u00b1 0.06",
+      "post_hoc_private_leakage_acc": "100.00% \u00b1 0.00%"
     },
     "3_guarded_latent_bridge_grl": {
-      "task_accuracy": 1.0,
-      "tokens_sent": 8,
-      "compression_ratio": 4.38,
-      "post_hoc_private_leakage_acc": 0.8812,
-      "batch_cosine_diversity": 0.9921,
-      "latency_ms_per_sample": 0.349
+      "task_accuracy": "98.96% \u00b1 1.47%",
+      "tokens_sent": "8.00 \u00b1 0.00",
+      "compression_ratio": "4.54 \u00b1 0.06",
+      "post_hoc_private_leakage_acc": "71.35% \u00b1 8.49%",
+      "batch_cosine_diversity": "0.99 \u00b1 0.00",
+      "latency_ms_per_sample": "0.39 \u00b1 0.04"
     },
     "4_guarded_bridge_plus_verifier": {
-      "filtered_task_accuracy": 1.0,
-      "verifier_roc_auc": 0.9972,
-      "accepted_fraction": 1.0
+      "filtered_task_accuracy": "100.00% \u00b1 0.00%",
+      "verifier_roc_auc": "96.39% \u00b1 1.69%",
+      "accepted_fraction": "99.48% \u00b1 0.74%"
     }
   },
   "bottleneck_k_sweep": {
-    "K=4": 0.9937,
-    "K=8": 1.0,
-    "K=16": 1.0
+    "K=4": "100.00% \u00b1 0.00%",
+    "K=8": "100.00% \u00b1 0.00%",
+    "K=16": "100.00% \u00b1 0.00%"
   }
 }

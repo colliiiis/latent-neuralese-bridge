@@ -1,3 +1,4 @@
+import gc
 import json
 import time
 from pathlib import Path
@@ -303,8 +304,31 @@ def run_full_experiment(num_samples: int = 640, seed: int = 42) -> dict[str, Any
     }
 
 
+def run_multi_seed_experiment(seeds: tuple[int, ...] = (42, 123, 777)) -> dict[str, Any]:
+    runs = []
+    for s in seeds:
+        runs.append(run_full_experiment(256, s))
+        gc.collect()
+    summary: dict[str, Any] = {"seeds": list(seeds), "configurations": {}, "bottleneck_k_sweep": {}}
+    for cfg_name in runs[0]["configurations"]:
+        summary["configurations"][cfg_name] = {}
+        for metric in runs[0]["configurations"][cfg_name]:
+            vals = [float(r["configurations"][cfg_name][metric]) for r in runs]
+            summary["configurations"][cfg_name][metric] = (
+                f"{np.mean(vals) * 100:.2f}% ± {np.std(vals) * 100:.2f}%"
+                if "acc" in metric or "auc" in metric or "fraction" in metric
+                else f"{np.mean(vals):.2f} ± {np.std(vals):.2f}"
+            )
+    for k_name in runs[0]["bottleneck_k_sweep"]:
+        vals = [float(r["bottleneck_k_sweep"][k_name]) for r in runs]
+        summary["bottleneck_k_sweep"][k_name] = (
+            f"{np.mean(vals) * 100:.2f}% ± {np.std(vals) * 100:.2f}%"
+        )
+    return summary
+
+
 if __name__ == "__main__":
-    report = run_full_experiment(640, 42)
+    report = run_multi_seed_experiment((42, 123, 777))
     Path("results/experiment_metrics.json").write_text(
         json.dumps(report, indent=2), encoding="utf-8"
     )
