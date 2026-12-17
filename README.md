@@ -40,6 +40,10 @@ flowchart TD
 
 ![Neuralese PCA](results/neuralese_pca_comparison.png)
 
+## Privacy-Utility Trade-off Curve
+
+![Privacy-Utility Trade-off](results/privacy_utility_tradeoff.png)
+
 ## Bottleneck Sensitivity (K-Sweep)
 
 | Latent Tokens (K) | Compression Ratio | Task Accuracy |
@@ -66,6 +70,7 @@ pip install -r requirements.txt
 ruff check src tests notebooks && mypy src tests && pytest
 PYTHONPATH=src python src/evaluation/experiment_runner.py
 PYTHONPATH=src uvicorn api.main:app --host 127.0.0.1 --port 8005
+docker build -t neuralese-bridge . && docker run -p 8005:8005 neuralese-bridge
 ```
 
 ## Repository Structure
@@ -79,6 +84,7 @@ latent-neuralese-bridge/
 │   ├── data/reasoning_dataset.py   # Orthogonal task & private attribute generator
 │   ├── evaluation/                 # 5-config benchmark, INLP projection & K-sweep
 │   └── models/                     # Perceiver bridge, GRL, verifier & post-hoc auditor
+├── Dockerfile                      # Production container image
 └── tests/                          # Pytest suite (gradients, shapes, API)
 ```
 
