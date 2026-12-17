@@ -48,6 +48,28 @@ End-to-end validation transferring `K=8` continuous *neuralese* embeddings from 
 
 > **Key Scientific Finding:** While synthetic orthogonal subspaces allow near-lossless INLP scrubbing (`98.96%` acc / `71.35%` leak), real pretrained `Qwen2.5` representations exhibit heavy feature superposition: post-hoc linear null-space projection + noise disrupts the soft-token geometry required by the frozen `1.5B` decoder (`100% -> 20%`).
 
+## Real Pretrained LLM Validation (Google Colab T4 GPU)
+
+| Qwen2.5-0.5B -> 1.5B Setup | Task Acc | Post-Hoc Leak | Empirical Insight |
+| :--- | :---: | :---: | :--- |
+| 0. Zero-Latent Ablation | 16.67% | — | Confirms executor relies on latent bridge |
+| 1. Raw Perceiver Bridge (K=8) | **100.00%** | 100.00% | Lossless cross-model transfer (5.89 ms) |
+| 2. Guarded + Post-Hoc INLP/DP | 20.00% | 96.67% | Reveals superposition cliff in real LLMs |
+
+> **Key Scientific Finding:** Real pretrained `Qwen2.5` embeddings exhibit strong feature superposition: post-hoc INLP + noise disrupts the soft-token geometry required by the frozen `1.5B` decoder (`100% -> 20%`).
+
+
+## Real Pretrained LLM Validation (Google Colab T4 GPU)
+
+| Qwen2.5-0.5B -> 1.5B Setup | Task Acc | Post-Hoc Leak | Empirical Insight |
+| :--- | :---: | :---: | :--- |
+| 0. Zero-Latent Ablation | 16.67% | — | Confirms executor relies on latent bridge |
+| 1. Raw Perceiver Bridge (K=8) | **100.00%** | 100.00% | Lossless cross-model transfer (5.89 ms) |
+| 2. Guarded + Post-Hoc INLP/DP | 20.00% | 96.67% | Reveals superposition cliff in real LLMs |
+
+> **Key Scientific Finding:** Real pretrained `Qwen2.5` embeddings exhibit strong feature superposition: post-hoc INLP + noise disrupts the soft-token geometry required by the frozen `1.5B` decoder (`100% -> 20%`).
+
+
 ## Latent Space Visualization (PCA Before vs. After GRL)
 
 ![Neuralese PCA](results/neuralese_pca_comparison.png)
