@@ -60,9 +60,9 @@ End-to-end validation transferring `K=8` continuous *neuralese* embeddings from 
 
 | Latent Tokens (K) | Compression Ratio | Task Accuracy |
 | :---: | :---: | :---: |
-| K = 4 | 9.08x | 100.00% |
-| K = 8 | 4.54x | 100.00% |
-| K = 16 | 2.27x | 100.00% |
+| K = 4 | 9.08x | 100.00% ± 0.00% |
+| K = 8 | 4.54x | 100.00% ± 0.00% |
+| K = 16 | 2.27x | 100.00% ± 0.00% |
 
 ## API Endpoints
 
