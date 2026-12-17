@@ -36,6 +36,18 @@ flowchart TD
 | 3. Guarded Bridge (GRL + INLP) | **98.96% ± 1.47%** | 8.00 | **71.35% ± 8.49%** | Partial non-linear suppression, 0.39 ms |
 | 4. Guarded + Step Verifier | **100.00% ± 0.00%** | 8.00 | 71.35% ± 8.49% | Filters uncertain states (99.48% kept) |
 
+## Real Pretrained LLM Validation (Google Colab T4 GPU)
+
+End-to-end validation transferring `K=8` continuous *neuralese* embeddings from frozen **`Qwen/Qwen2.5-0.5B-Instruct`** (`d=896`) into frozen **`Qwen/Qwen2.5-1.5B-Instruct`** (`d=1536`) via `inputs_embeds` (`5.89 ms/sample`):
+
+| Qwen2.5-0.5B -> 1.5B Configuration | Task Acc | Post-Hoc Leak | Empirical Insight |
+| :--- | :---: | :---: | :--- |
+| 0. Zero-Latent Ablation | 16.67% | — | Confirms executor relies on latent bridge |
+| 1. Raw Perceiver Bridge (K=8) | **100.00%** | 100.00% | Lossless cross-model semantic transfer (5.89 ms) |
+| 2. Guarded + Post-Hoc INLP/DP | 20.00% | 96.67% | Reveals superposition & Privacy-Utility cliff in real LLMs |
+
+> **Key Scientific Finding:** While synthetic orthogonal subspaces allow near-lossless INLP scrubbing (`98.96%` acc / `71.35%` leak), real pretrained `Qwen2.5` representations exhibit heavy feature superposition: post-hoc linear null-space projection + noise disrupts the soft-token geometry required by the frozen `1.5B` decoder (`100% -> 20%`).
+
 ## Latent Space Visualization (PCA Before vs. After GRL)
 
 ![Neuralese PCA](results/neuralese_pca_comparison.png)
@@ -88,7 +100,7 @@ latent-neuralese-bridge/
 └── tests/                          # Pytest suite (gradients, shapes, API)
 ```
 
-> **Methodology Note:** Local CPU benchmark evaluates synthetic scout hidden states (`d=896`) with TF-IDF text baseline and 3-step INLP null-space projection; real `Qwen2.5-0.5B -> 1.5B` weight integration is provided in `notebooks/train_qwen_colab.py`.
+> **Reproducibility:** Both the 3-seed CPU benchmark (`src/evaluation/experiment_runner.py`) and the T4 GPU `Qwen2.5-0.5B -> 1.5B` pipeline (`notebooks/train_qwen_colab.py`) are fully reproducible.
 ## Configuration
 
 | Variable | Description | Default |
