@@ -1,10 +1,14 @@
 """Reproducible T4 GPU Experiment: Qwen2.5-0.5B-Instruct -> Qwen2.5-1.5B-Instruct."""
 
-import json, time, torch
+import json
+import time
+
+import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from sklearn.linear_model import LogisticRegression
 from transformers import AutoModelForCausalLM, AutoTokenizer
+
 from data.reasoning_dataset import generate_orthogonal_dataset
 from models.auditor import run_post_hoc_audit
 from models.bridge import AdversarialMLPProbe, PerceiverLatentBridge, dann_lambda_schedule
