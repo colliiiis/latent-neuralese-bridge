@@ -22,7 +22,7 @@ _STATE: dict[str, Any] = {}
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     samples = [IncidentSample(f"s{i}", "err", "step", i % 4, (i // 4) % 2) for i in range(160)]
     h, m, y, s = synthesize_scout_hidden_states(samples, hidden_dim=896, seed=42)
-    br, hd, vf, adv = _train_bridge_variant(h, m, y, s, num_k=8, guarded=True, epochs=35, seed=42)
+    br, hd, vf, adv = _train_bridge_variant(h, m, y, s, num_k=8, guarded=True, epochs=65, seed=42)
     br.eval()
     hd.eval()
     vf.eval()
@@ -53,7 +53,7 @@ def transmit_neuralese(req: NeuraleseProbeRequest) -> dict[str, Any]:
     h, m, _, _ = synthesize_scout_hidden_states([sample], hidden_dim=896, seed=99)
     with torch.no_grad():
         soft_tokens, z_norm = forward_guarded_channel(
-            _STATE["bridge"], h, m, noise_std=0.2 + req.inject_noise
+            _STATE["bridge"], h, m, noise_std=0.05 + req.inject_noise
         )
         probs = torch.softmax(_STATE["head"](soft_tokens), dim=-1)[0]
         pred_idx = int(probs.argmax().item())

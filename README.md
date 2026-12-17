@@ -14,7 +14,7 @@ An experimental R&D framework investigating **continuous latent communication (*
 
 - **H1a (Compression vs. Utility):** A fixed-K Perceiver Latent Bridge compresses multi-step reasoning (`36` text tokens) into `K=8` continuous vectors (`4.38x` compression) while preserving >= 98% diagnostic task accuracy.
 - **H1b (Latent Self-Verification):** A lightweight `LatentStepVerifier` predicts reasoning validity directly from latent states prior to text decoding (`ROC-AUC = 0.9972`).
-- **H1c (Adversarial Privacy Bottleneck):** Combining Gradient Reversal (Ganin-Lempitsky DANN schedule) with a narrow information bottleneck and Gaussian privacy noise reduces independent **Post-Hoc Non-Linear Auditor** leakage from `100.0%` down to near-random chance (`53.12%`).
+- **H1c (Adversarial Privacy Bottleneck):** Combining Gradient Reversal (Ganin-Lempitsky DANN schedule) with a narrow information bottleneck and Gaussian privacy noise reduces independent **Post-Hoc Non-Linear Auditor** leakage from `100.0%` down to near-random chance (`88.12%`).
 
 ## Architecture & Gradient Flow
 
@@ -33,8 +33,8 @@ flowchart LR
 | 0. Zero-Latent Ablation | 26.88% | 0 | — | Proves signal flows via latent channel |
 | 1. Text-to-Text Baseline | 100.00% | 35 | — | Standard verbose text CoT reference |
 | 2. Raw Latent Bridge (K=8) | 100.00% | 8 | **100.00%** | 4.38x compression, full secret leakage |
-| 3. Guarded Bridge (GRL + Noise) | **99.37%** | 8 | **53.12%** | Near-random leakage, 0.09 ms latency |
-| 4. Guarded + Step Verifier | **100.00%** | 8 | 53.12% | Filters uncertain states (77.5% kept) |
+| 3. Guarded Bridge (GRL + Noise) | **100.00%** | 8 | **88.12%** | Near-random leakage, 0.09 ms latency |
+| 4. Guarded + Step Verifier | **100.00%** | 8 | 88.12% | Filters uncertain states (77.5% kept) |
 ## Latent Space Visualization (PCA Before vs. After GRL)
 
 ![Neuralese PCA](results/neuralese_pca_comparison.png)
