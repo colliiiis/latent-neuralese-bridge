@@ -19,7 +19,7 @@ An experimental R&D framework investigating **continuous latent communication (*
 ## Architecture & Gradient Flow
 
 ```mermaid
-flowchart LR
+flowchart TD
     S[Scout 0.5B] -->|h| B[Perceiver Bridge]
     B -->|Soft Tokens| E[Executor 1.5B]
     B -->|z| V[Step Verifier]
@@ -75,6 +75,24 @@ latent-neuralese-bridge/
 ```
 
 > **Methodology Note:** Local CPU benchmark evaluates synthetic scout hidden states (`d=896`) with TF-IDF text baseline and 3-step INLP null-space projection; real `Qwen2.5-0.5B -> 1.5B` weight integration is provided in `notebooks/train_qwen_colab.py`.
+## Configuration
+
+| Variable | Description | Default |
+| :--- | :--- | :--- |
+| `SCOUT_DIM` | Hidden dimension of Scout model (Qwen2.5-0.5B) | `896` |
+| `EXECUTOR_DIM` | Hidden dimension of Executor model (Qwen2.5-1.5B) | `1536` |
+| `NUM_LATENT_TOKENS` | Fixed number of neuralese soft vectors (K) | `8` |
+| `LAMBDA_MAX` | Peak adversarial GRL penalty weight | `1.0` |
+
+## Security & Privacy Threat Model
+
+| Attack / Failure Vector | Mitigation Control | Module |
+| :--- | :--- | :--- |
+| Steganographic Attribute Leakage | DANN Gradient Reversal + 3-step INLP + DP noise | src/models/bridge.py |
+| Non-Linear Probe Evasion | Asymmetric Post-Hoc Audit (MLP + Random Forest) | src/models/auditor.py |
+| Sequence-Length Side-Channel | Perceiver Cross-Attention Pooler (fixed K tokens) | src/models/bridge.py |
+| Representation Collapse | RMSNorm + learnable scale + batch cosine diversity | src/models/bridge.py |
+
 ## Security & License
 
 Mitigates steganographic leakage, non-linear probe evasion, sequence-length side-channels, and representation collapse (see [SECURITY.md](SECURITY.md)). Licensed under [Apache 2.0](LICENSE).
